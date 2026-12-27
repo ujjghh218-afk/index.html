@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اسم الموقع</title>
+<style>
+ body{font-family:Tahoma,sans-serif;background:#0f1220;color:#fff;margin:0;padding:16px;max-width:480px;margin:auto}
+ h2{text-align:center}
+ .card{background:#1b2038;border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;display:flex;align-items:center;gap:12px}
+ .card.sel{outline:2px solid #7c5cff}
+ .card img{width:48px;height:48px;border-radius:10px;object-fit:cover}
+ button,input{width:100%;padding:14px;border-radius:12px;border:0;font-size:16px;margin-top:10px;box-sizing:border-box}
+ button{background:#7c5cff;color:#fff;cursor:pointer}
+ input{background:#fff;color:#000}
+ .hide{display:none}
+</style>
+</head>
+<body>
+<h2>اسم الموقع</h2>
+
+<div id="s0"><button onclick="login()">الدخول بحساب جوجل</button></div>
+<div id="s1" class="hide"><h3>اختار اللعبة</h3><div id="games"></div></div>
+<div id="s2" class="hide"><h3>اختار الباقة</h3><div id="pkgs"></div></div>
+<div id="s3" class="hide"><h3>طريقة الدفع</h3><div id="pays"></div></div>
+<div id="s4" class="hide">
+ <h3>اكتب الآي دي بتاعك</h3><input id="pid" placeholder="Player ID">
+ <button onclick="toShot()">التالي</button>
+</div>
+<div id="s5" class="hide">
+ <div id="payinfo" class="card"></div>
+ <h3>ارفع صورة التحويل</h3><input id="shot" type="file" accept="image/*">
+ <button onclick="send()">إرسال الطلب</button>
+</div>
+<div id="s6" class="hide"><h3>طلباتي</h3><div id="mine"></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
+<script>
+firebase.initializeApp({
+ apiKey:"ضع_القيمة_هنا", authDomain:"ضع_القيمة_هنا", projectId:"ضع_القيمة_هنا",
+ storageBucket:"ضع_القيمة_هنا", appId:"ضع_القيمة_هنا"
+});
+const auth=firebase.auth(), db=firebase.firestore(), st=firebase.storage();
+let order={}, user=null;
+const $=id=>document.getElementById(id);
+function show(n){for(let i=0;i<=6;i++)$('s'+i).classList.toggle('hide',i!==n)}
+function login(){auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}
+
+auth.onAuthStateChanged(async u=>{
+ user=u; if(!u){show(0);return}
+ const g=await db.collection('games').where('active','==',true).get();
+ $('games').innerHTML='';
+ g.forEach(d=>{const x=d.data();const e=document.createElement('div');e.className='card';
+  e.innerHTML=`<img src="${x.icon||''}"><b>${x.name}</b>`;e.onclick=()=>pickGame(d.id,x.name);$('games').appendChild(e)});
+ show(1);
+});
+
+async function pickGame(id,name){
+ order.gameId=id;order.gameName=name;
+ const p=await db.collection('games').doc(id).collection('packages').where('active','==',true).get();
+ $('pkgs').innerHTML='';
+ p.forEach(d=>{const x=d.data();const e=document.createElement('div');e.className='card';
+  e.innerHTML=`<b>${x.name}</b><span style="margin-right:auto">${x.price} جنيه</span>`;
+  e.onclick=()=>pickPkg(x);$('pkgs').appendChild(e)});
+ show(2);
+}
+async function pickPkg(x){
+ order.package=x.name;order.price=x.price;
+ const p=await db.collection('payments').where('active','==',true).get();
+ $('pays').innerHTML='';
+ p.forEach(d=>{const y=d.data();const e=document.createElement('div');e.className='card';
+  e.innerHTML=`<b>${y.name}</b>`;e.onclick=()=>pickPay(y);$('pays').appendChild(e)});
+ show(3);
+}
+function pickPay(y){order.payName=y.name;order.payNumber=y.number;show(4)}
+function toShot(){
+ order.playerId=$('pid').value.trim();
+ if(!order.playerId){alert('اكتب الآي دي');return}
+ $('payinfo').innerHTML=`حوّل ${order.price} جنيه على ${order.payName}<br>الرقم: <b>${order.payNumber}</b>`;
+ show(5);
+}
+async function send(){
+ const f=$('shot').files[0]; if(!f){alert('ارفع الصورة');return}
+ const ref=st.ref('shots/'+Date.now()+'_'+user.uid);
+ await ref.put(f); const url=await ref.getDownloadURL();
+ await db.collection('orders').add({...order,shot:url,uid:user.uid,email:user.email,
+  status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+ alert('تم إرسال الطلب، هنأكد الشحن قريب');
+ loadMine();
+}
+async function loadMine(){
+ const o=await db.collection('orders').where('uid','==',user.uid).orderBy('createdAt','desc').get();
+ $('mine').innerHTML='';
+ o.forEach(d=>{const x=d.data();const e=document.createElement('div');e.className='card';
+  e.innerHTML=`${x.gameName} - ${x.package}<span style="margin-right:auto">${x.status==='done'?'تم الشحن':'قيد المراجعة'}</span>`;
+  $('mine').appendChild(e)});
+ show(6);
+}
+</script>
+</body>
+</html>
